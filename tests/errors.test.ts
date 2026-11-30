@@ -4,7 +4,6 @@ import {
   VesselAuthError,
   VesselForbiddenError,
   VesselNotFoundError,
-  VesselPaymentRequiredError,
   VesselRateLimitError,
   VesselServerError,
   errorFromResponse,
@@ -129,49 +128,6 @@ describe("error class hierarchy", () => {
   });
 });
 
-describe("payment required (402)", () => {
-  it("throws VesselPaymentRequiredError on 402", () => {
-    expect(() => errorFromResponse(402, new Uint8Array())).toThrow(VesselPaymentRequiredError);
-    expect(() => errorFromResponse(402, new Uint8Array())).toThrow(VesselAPIError);
-  });
-
-  it("exposes the insufficient_credits code and payment_required_error type", () => {
-    const body = encode(
-      JSON.stringify({
-        error: {
-          code: "insufficient_credits",
-          message: "insufficient satellite credits",
-          type: "payment_required_error",
-        },
-      }),
-    );
-    try {
-      errorFromResponse(402, body);
-      expect.unreachable("expected errorFromResponse to throw");
-    } catch (err) {
-      expect(err).toBeInstanceOf(VesselPaymentRequiredError);
-      const e = err as VesselAPIError;
-      expect(e.code).toBe("insufficient_credits");
-      expect(e.type).toBe("payment_required_error");
-      expect(e.isPaymentRequired).toBe(true);
-      expect(e.isForbidden).toBe(false);
-      expect(e.name).toBe("VesselPaymentRequiredError");
-      expect(e.message).toBe("vesselapi: insufficient satellite credits (status 402)");
-    }
-  });
-
-  it("falls back to HTTP status text for an empty 402 body", () => {
-    try {
-      errorFromResponse(402, new Uint8Array());
-    } catch (err) {
-      const e = err as VesselAPIError;
-      expect(e.message).toBe("vesselapi: Payment Required (status 402)");
-      expect(e.code).toBeUndefined();
-      expect(e.type).toBeUndefined();
-    }
-  });
-});
-
 describe("forbidden (403)", () => {
   it("throws VesselForbiddenError on 403", () => {
     expect(() => errorFromResponse(403, new Uint8Array())).toThrow(VesselForbiddenError);
@@ -197,7 +153,6 @@ describe("forbidden (403)", () => {
       expect(e.code).toBe("feature_not_available");
       expect(e.type).toBe("forbidden_error");
       expect(e.isForbidden).toBe(true);
-      expect(e.isPaymentRequired).toBe(false);
       expect(e.isAuthError).toBe(false);
       expect(e.name).toBe("VesselForbiddenError");
     }
@@ -222,9 +177,16 @@ describe("forbidden (403)", () => {
     }
   });
 
-  it("keeps 402 and 403 distinct", () => {
-    expect(() => errorFromResponse(403, new Uint8Array())).not.toThrow(VesselPaymentRequiredError);
-    expect(() => errorFromResponse(402, new Uint8Array())).not.toThrow(VesselForbiddenError);
+  it("maps an unexpected 402 to a plain VesselAPIError", () => {
+    try {
+      errorFromResponse(402, new Uint8Array());
+      expect.unreachable("expected errorFromResponse to throw");
+    } catch (err) {
+      expect(err).not.toBeInstanceOf(VesselForbiddenError);
+      const e = err as VesselAPIError;
+      expect(e.name).toBe("VesselAPIError");
+      expect(e.message).toBe("vesselapi: HTTP 402 (status 402)");
+    }
   });
 });
 
@@ -245,7 +207,6 @@ describe("error code / type on existing statuses", () => {
         const e = err as VesselAPIError;
         expect(e.code).toBe(code);
         expect(e.type).toBe(type);
-        expect(e.isPaymentRequired).toBe(false);
         expect(e.isForbidden).toBe(false);
       }
     }

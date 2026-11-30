@@ -1,4 +1,7 @@
 {
+    "schemes": [
+        "https"
+    ],
     "swagger": "2.0",
     "info": {
         "description": "Maritime vessel tracking and marine navigation data API providing recent terrestrial AIS positions, vessel information, port events, and nautical infrastructure locations. Every response carries an X-Request-ID header; authenticated responses also carry X-RateLimit-Remaining (remaining monthly quota, or \"Unlimited\"). 429 responses have two causes: monthly quota exhausted, or more than 20 concurrent in-flight requests (Retry-After: 1). Any authenticated endpoint can return 403 when the API key is temporarily suspended for sustained quota abuse (the Retry-After header gives the wait). The heavy endpoints (ETA lookup by IMO for a vessel absent from the registry, port inbound lists) can return 503 with Retry-After: 5 when the server is at its cap for such queries; a 503 is not counted against quota, retry after the delay. Unknown query parameters are rejected with 400.",
@@ -3181,7 +3184,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Retrieves the most recent AIS position report for a vessel, including coordinates, vessel identifiers, and timestamps. The filter.sat satellite fallback is deprecated and withdrawn in its current form: it works for existing credit holders until the cutoff date, after which it is accepted and ignored. The response also includes the vessel's particulars (vessel), the latest destination and ETA it reported (vesselEta), and positionCheck, which compares the position with the vessel's previous position report: time and distance since then, implied speed and course, and whether the identifiers match.",
+                "description": "Retrieves the most recent AIS position report for a vessel, including coordinates, vessel identifiers, and timestamps. The response also includes the vessel's particulars (vessel), the latest destination and ETA it reported (vesselEta), and positionCheck, which compares the position with the vessel's previous position report: time and distance since then, implied speed and course, and whether the identifiers match. The satellite fallback was withdrawn on 30 November 2026: filter.sat, filter.satLookbackMinutes and filter.satMaxAgeMinutes are accepted and ignored, and a request that sends any of them gets the Warning and X-Data-Source response headers.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3212,30 +3215,6 @@
                         "name": "filter.idType",
                         "in": "query",
                         "required": true
-                    },
-                    {
-                        "type": "boolean",
-                        "example": false,
-                        "description": "Deprecated: the satellite fallback is withdrawn in its current form. Until the cutoff date (see the Sunset header) it enables the satellite AIS fallback for existing credit holders; from that date it is accepted and ignored and no credit is charged (default: false)",
-                        "x-deprecated": true,
-                        "name": "filter.sat",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "example": 480,
-                        "description": "Deprecated: the satellite fallback is withdrawn in its current form. Ignored from the cutoff date. With filter.sat=true: how old a satellite-lookup fix may be and still be returned, 60-4800 minutes (default: 180)",
-                        "x-deprecated": true,
-                        "name": "filter.satLookbackMinutes",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "example": 15,
-                        "description": "Deprecated: the satellite fallback is withdrawn in its current form. Ignored from the cutoff date. With filter.sat=true: how old a stored position may be before a satellite lookup is made, 15-4800 minutes (default: 60). Paid plans only",
-                        "x-deprecated": true,
-                        "name": "filter.satMaxAgeMinutes",
-                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -3245,45 +3224,13 @@
                             "$ref": "#/definitions/VesselPositionResponse"
                         },
                         "headers": {
-                            "Deprecation": {
-                                "type": "string",
-                                "description": "Present when filter.sat or its window parameters are sent, from the notice date until the cutoff date: '@' followed by the notice date as Unix seconds (RFC 9745)"
-                            },
-                            "Link": {
-                                "type": "string",
-                                "description": "Present with Deprecation: the documentation of the deprecation, with rel=deprecation"
-                            },
-                            "Sunset": {
-                                "type": "string",
-                                "description": "Present with Deprecation: the cutoff date of the satellite fallback as an HTTP-date (RFC 8594)"
-                            },
                             "Warning": {
                                 "type": "string",
-                                "description": "Present from the cutoff date when filter.sat or its window parameters are sent: 299 warning that the satellite fallback was withdrawn and filter.sat is ignored"
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: a 299 warning that the satellite fallback was withdrawn on 30 November 2026 and filter.sat is ignored"
                             },
                             "X-Data-Source": {
                                 "type": "string",
-                                "description": "Deprecated: the satellite fallback is withdrawn in its current form. Data source: 'satellite' or 'terrestrial' (only present when filter.sat=true). Always 'terrestrial' from the cutoff date"
-                            },
-                            "X-Satellite-Credit-Charged": {
-                                "type": "string",
-                                "description": "Deprecated: the satellite fallback is withdrawn in its current form. 'true' if a satellite credit was deducted. Never sent from the cutoff date"
-                            },
-                            "X-Satellite-Credits-Remaining": {
-                                "type": "string",
-                                "description": "Deprecated with filter.sat. Satellite credit balance after this request; present on every filter.sat=true response until the cutoff date"
-                            },
-                            "X-Satellite-Lookback-Minutes": {
-                                "type": "string",
-                                "description": "Deprecated with filter.sat. Satellite lookback applied to this request, in minutes; present on every filter.sat=true response until the cutoff date"
-                            },
-                            "X-Satellite-Max-Age-Minutes": {
-                                "type": "string",
-                                "description": "Deprecated with filter.sat. Stored-position age limit applied to this request, in minutes; present on every filter.sat=true response until the cutoff date"
-                            },
-                            "X-Satellite-Status": {
-                                "type": "string",
-                                "description": "'insufficient_credits' when filter.sat=true but the balance was empty, so the satellite leg was skipped and stored data returned instead"
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: always 'terrestrial'"
                             }
                         }
                     },
@@ -3291,6 +3238,16 @@
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/BadRequestErrorResponse"
+                        },
+                        "headers": {
+                            "Warning": {
+                                "type": "string",
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: a 299 warning that the satellite fallback was withdrawn on 30 November 2026 and filter.sat is ignored"
+                            },
+                            "X-Data-Source": {
+                                "type": "string",
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: always 'terrestrial'"
+                            }
                         }
                     },
                     "401": {
@@ -3299,14 +3256,8 @@
                             "$ref": "#/definitions/AuthenticationErrorResponse"
                         }
                     },
-                    "402": {
-                        "description": "Insufficient satellite credits and no stored position to fall back on",
-                        "schema": {
-                            "$ref": "#/definitions/PaymentRequiredErrorResponse"
-                        }
-                    },
                     "403": {
-                        "description": "filter.satMaxAgeMinutes sent on a plan that does not include it, or API key temporarily suspended for sustained quota abuse (see Retry-After header)",
+                        "description": "API key temporarily suspended for sustained quota abuse; see Retry-After header",
                         "schema": {
                             "$ref": "#/definitions/ForbiddenErrorResponse"
                         }
@@ -3315,6 +3266,16 @@
                         "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/NotFoundErrorResponse"
+                        },
+                        "headers": {
+                            "Warning": {
+                                "type": "string",
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: a 299 warning that the satellite fallback was withdrawn on 30 November 2026 and filter.sat is ignored"
+                            },
+                            "X-Data-Source": {
+                                "type": "string",
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: always 'terrestrial'"
+                            }
                         }
                     },
                     "429": {
@@ -3327,6 +3288,16 @@
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/InternalServerErrorResponse"
+                        },
+                        "headers": {
+                            "Warning": {
+                                "type": "string",
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: a 299 warning that the satellite fallback was withdrawn on 30 November 2026 and filter.sat is ignored"
+                            },
+                            "X-Data-Source": {
+                                "type": "string",
+                                "description": "Returned when the withdrawn filter.sat parameter (or filter.satLookbackMinutes or filter.satMaxAgeMinutes) is sent: always 'terrestrial'"
+                            }
                         }
                     }
                 }
@@ -3659,7 +3630,6 @@
                 "conflict",
                 "notification_inactive",
                 "prefill_pending",
-                "insufficient_credits",
                 "feature_not_available",
                 "endpoint_retired",
                 "internal_error",
@@ -3681,7 +3651,6 @@
                 "ErrorCodeConflict",
                 "ErrorCodeNotificationInactive",
                 "ErrorCodePrefillPending",
-                "ErrorCodeInsufficientCredits",
                 "ErrorCodeFeatureNotAvailable",
                 "ErrorCodeEndpointRetired",
                 "ErrorCodeInternalError",
@@ -3699,7 +3668,6 @@
                 "forbidden_error",
                 "not_found_error",
                 "conflict_error",
-                "payment_required_error",
                 "service_unavailable_error",
                 "gone_error"
             ],
@@ -3711,7 +3679,6 @@
                 "ErrorTypeForbidden",
                 "ErrorTypeNotFoundError",
                 "ErrorTypeConflict",
-                "ErrorTypePaymentRequired",
                 "ErrorTypeServiceUnavailable",
                 "ErrorTypeGone"
             ]
@@ -4292,42 +4259,6 @@
             "properties": {
                 "error": {
                     "$ref": "#/definitions/NotFoundErrorDetail"
-                }
-            }
-        },
-        "PaymentRequiredErrorDetail": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "description": "Code is a short string identifier for this error for programmatic handling",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/ErrorCode"
-                        }
-                    ],
-                    "example": "insufficient_credits"
-                },
-                "message": {
-                    "description": "Message is a human-readable message providing more details about the error",
-                    "type": "string",
-                    "example": "insufficient satellite credits"
-                },
-                "type": {
-                    "description": "Type categorizes the error (always \"payment_required_error\" for 402s)",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/ErrorType"
-                        }
-                    ],
-                    "example": "payment_required_error"
-                }
-            }
-        },
-        "PaymentRequiredErrorResponse": {
-            "type": "object",
-            "properties": {
-                "error": {
-                    "$ref": "#/definitions/PaymentRequiredErrorDetail"
                 }
             }
         },

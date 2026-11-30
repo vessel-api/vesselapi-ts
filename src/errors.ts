@@ -1,7 +1,6 @@
 const STATUS_TEXT: Record<number, string> = {
   400: "Bad Request",
   401: "Unauthorized",
-  402: "Payment Required",
   403: "Forbidden",
   404: "Not Found",
   429: "Too Many Requests",
@@ -34,7 +33,6 @@ export type ErrorCode =
   | "conflict"
   | "notification_inactive"
   | "prefill_pending"
-  | "insufficient_credits"
   | "feature_not_available"
   | "endpoint_retired"
   | "internal_error"
@@ -50,7 +48,6 @@ export type ErrorType =
   | "forbidden_error"
   | "not_found_error"
   | "conflict_error"
-  | "payment_required_error"
   | "service_unavailable_error"
   | "gone_error";
 
@@ -75,14 +72,6 @@ export class VesselAPIError extends Error {
 
   get isAuthError(): boolean {
     return this.statusCode === 401;
-  }
-
-  /**
-   * True for 402 Payment Required: the account is out of satellite credits.
-   * The satellite fallback is deprecated; from the cutoff date no satellite request returns 402.
-   */
-  get isPaymentRequired(): boolean {
-    return this.statusCode === 402;
   }
 
   /**
@@ -125,20 +114,6 @@ export class VesselRateLimitError extends VesselAPIError {
   constructor(statusCode: number, message: string, body?: Uint8Array) {
     super(statusCode, message, body);
     this.name = "VesselRateLimitError";
-  }
-}
-
-/**
- * 402 Payment Required — a satellite position was requested with no satellite
- * credits left and no stored position to fall back on. Retry without the
- * satellite fallback.
- *
- * @deprecated The satellite fallback is withdrawn in its current form. From the cutoff date in the `Sunset` header, `filter.sat` is accepted and ignored and no credit is charged.
- */
-export class VesselPaymentRequiredError extends VesselAPIError {
-  constructor(statusCode: number, message: string, body?: Uint8Array) {
-    super(statusCode, message, body);
-    this.name = "VesselPaymentRequiredError";
   }
 }
 
@@ -210,7 +185,6 @@ export function errorFromResponse(status: number, body: Uint8Array): void {
   }
 
   if (status === 401) throw new VesselAuthError(status, msg, body);
-  if (status === 402) throw new VesselPaymentRequiredError(status, msg, body);
   if (status === 403) throw new VesselForbiddenError(status, msg, body);
   if (status === 404) throw new VesselNotFoundError(status, msg, body);
   if (status === 429) throw new VesselRateLimitError(status, msg, body);

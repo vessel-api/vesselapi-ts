@@ -46,7 +46,7 @@ for await (const event of client.portEvents.listAll({ paginationLimit: 10 })) {
 
 | Service | Methods | Description |
 |---------|---------|-------------|
-| `vessels` | `get`, `position`, `positionWithSatelliteInfo` (deprecated), `casualties`, `emissions`, `eta`, `positions` | Vessel details, positions, and records |
+| `vessels` | `get`, `position`, `casualties`, `emissions`, `eta`, `positions` | Vessel details, positions, and records |
 | `ports` | `get`, `inbound` | Port lookup by UN/LOCODE and inbound vessels |
 | `portEvents` | `list`, `byPort`, `byPorts`, `byVessel`, `lastByVessel`, `byVessels` | Vessel arrival/departure events |
 | `emissions` | `list` | EU MRV emissions data |
@@ -133,7 +133,6 @@ import {
   VesselAPIError,
   VesselForbiddenError,
   VesselNotFoundError,
-  VesselPaymentRequiredError,
   VesselRateLimitError,
 } from "vesselapi";
 
@@ -144,8 +143,6 @@ try {
     console.log("Port not found");
   } else if (err instanceof VesselRateLimitError) {
     console.log("Rate limited, backing off");
-  } else if (err instanceof VesselPaymentRequiredError) {
-    console.log("Out of satellite credits (deprecated satellite fallback)");
   } else if (err instanceof VesselForbiddenError) {
     console.log("Forbidden:", err.code);
   } else if (err instanceof VesselAPIError) {
@@ -157,14 +154,11 @@ try {
 | Status | Error class | Meaning |
 |--------|-------------|---------|
 | 401 | `VesselAuthError` | API key missing, invalid or revoked |
-| 402 | `VesselPaymentRequiredError` | Out of satellite credits, with no stored position to fall back on (deprecated satellite fallback) |
 | 403 | `VesselForbiddenError` | Key suspended for sustained quota abuse, or feature not on your plan |
 | 404 | `VesselNotFoundError` | Resource does not exist |
 | 429 | `VesselRateLimitError` | Rate or quota limit hit (retried automatically) |
 | 5xx | `VesselServerError` | Server-side failure (retried automatically) |
 | other | `VesselAPIError` | Any other non-2xx response |
-
-> **Deprecated.** The satellite fallback is withdrawn in its current form. Requests with `filter.sat=true` keep working for existing credit holders until the cutoff date and carry Deprecation and Sunset headers. From the cutoff date the parameter is accepted and ignored, the response carries a Warning header, and no credit is charged. Credit packs are no longer on sale; unspent credits are refunded on request to support@vesselapi.com. The cutoff date is given in the `Sunset` header.
 
 Every error carries the API's machine-readable `code` and `type` alongside
 `statusCode`, `message` and the raw `body`. Branch on `code` rather than on the
@@ -172,13 +166,9 @@ message text, which is free-form and may be reworded:
 
 ```typescript
 try {
-  await client.vessels.position("9811000", { filterSat: true });
+  await client.vessels.position("9811000");
 } catch (err) {
-  if (err instanceof VesselPaymentRequiredError) {
-    // code === "insufficient_credits": retry with filterSat: false.
-    const { vesselPosition } = await client.vessels.position("9811000");
-    console.log(vesselPosition?.latitude);
-  } else if (err instanceof VesselForbiddenError) {
+  if (err instanceof VesselForbiddenError) {
     if (err.code === "feature_not_available") {
       console.log("Upgrade your plan to use this endpoint");
     } else {
@@ -189,12 +179,11 @@ try {
 }
 ```
 
-402 is only returned by `vessels.position` when `filterSat: true`. 403 can come from
-any endpoint. Neither status is retried, since retrying cannot succeed.
+403 can come from any endpoint. It is not retried, since retrying cannot succeed.
 
-`code` values are typed as `ErrorCode` (`insufficient_credits`,
-`feature_not_available`, `endpoint_retired`, `invalid_api_key`, …) and `type` as
-`ErrorType` (`payment_required_error`, `forbidden_error`, …). Both are `undefined`
+`code` values are typed as `ErrorCode` (`feature_not_available`,
+`endpoint_retired`, `invalid_api_key`, …) and `type` as `ErrorType`
+(`forbidden_error`, `not_found_error`, …). Both are `undefined`
 when a response carries no structured body.
 
 ## Auto-Pagination

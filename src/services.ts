@@ -24,7 +24,6 @@ import type {
   PortsWithinLocationResponse,
   RadioBeacon,
   RadioBeaconsWithinLocationResponse,
-  SatelliteInfo,
   Vessel,
   VesselEmission,
   VesselEmissionsResponse,
@@ -32,7 +31,6 @@ import type {
   VesselETAResponse,
   VesselPosition,
   VesselPositionResponse,
-  VesselPositionResult,
   VesselPositionsResponse,
   VesselResponse,
   VesselsWithinLocationResponse,
@@ -89,16 +87,6 @@ async function request<T>(
   path: string,
   params?: Record<string, unknown>,
 ): Promise<T> {
-  return (await requestWithResponse<T>(fetchFn, baseUrl, path, params)).data;
-}
-
-/** Like `request()`, but also returns the response headers. */
-async function requestWithResponse<T>(
-  fetchFn: FetchFn,
-  baseUrl: string,
-  path: string,
-  params?: Record<string, unknown>,
-): Promise<{ data: T; headers: Headers }> {
   const url = new URL(baseUrl + path);
   if (params) {
     const cleaned = stripNone(params);
@@ -118,31 +106,7 @@ async function requestWithResponse<T>(
     throw new VesselAPIError(response.status, "unexpected empty response", body);
   }
   const text = new TextDecoder().decode(body);
-  return { data: JSON.parse(text) as T, headers: response.headers };
-}
-
-/** Parses a non-negative integer header; anything else is undefined. */
-function intHeader(headers: Headers, name: string): number | undefined {
-  const value = headers.get(name)?.trim();
-  return value && /^\d+$/.test(value) ? Number(value) : undefined;
-}
-
-/**
- * Reads the satellite headers of a position response. The API sends
- * `X-Data-Source` only when `filter.sat=true`, so its absence means no
- * satellite lookup was requested.
- */
-function satelliteInfoFrom(headers: Headers): SatelliteInfo | undefined {
-  const dataSource = headers.get("X-Data-Source");
-  if (!dataSource) return undefined;
-  return {
-    dataSource,
-    creditCharged: headers.get("X-Satellite-Credit-Charged") === "true",
-    creditsRemaining: intHeader(headers, "X-Satellite-Credits-Remaining"),
-    status: headers.get("X-Satellite-Status") ?? undefined,
-    lookbackMinutes: intHeader(headers, "X-Satellite-Lookback-Minutes"),
-    maxAgeMinutes: intHeader(headers, "X-Satellite-Max-Age-Minutes"),
-  };
+  return JSON.parse(text) as T;
 }
 
 // ===================================================================
@@ -163,51 +127,11 @@ export class VesselsService {
 
   async position(
     vesselId: string,
-    options?: {
-      filterIdType?: IdType;
-      /**
-       * Enable satellite AIS fallback. Defaults server-side to false.
-       * @deprecated The satellite fallback is withdrawn in its current form. From the cutoff date in the `Sunset` header, `filter.sat` is accepted and ignored and no credit is charged.
-       */
-      filterSat?: boolean;
-      /**
-       * With filterSat: how old a satellite fix may be and still be returned, 60 to 4800 minutes (default 180).
-       * @deprecated The satellite fallback is withdrawn in its current form. From the cutoff date in the `Sunset` header, `filter.sat` is accepted and ignored and no credit is charged.
-       */
-      filterSatLookbackMinutes?: number;
-      /**
-       * With filterSat: how old a stored position may be before a satellite lookup is made, 15 to 4800 minutes (default 60). Paid plans only.
-       * @deprecated The satellite fallback is withdrawn in its current form. From the cutoff date in the `Sunset` header, `filter.sat` is accepted and ignored and no credit is charged.
-       */
-      filterSatMaxAgeMinutes?: number;
-    },
+    options?: { filterIdType?: IdType },
   ): Promise<VesselPositionResponse> {
-    return (await this.positionWithSatelliteInfo(vesselId, options)).data;
-  }
-
-  /**
-   * Same request as `position()`, also returning what the satellite lookup did:
-   * where the position came from, whether a credit was charged and the balance
-   * left. `satellite` is undefined unless `filterSat` was set.
-   *
-   * @deprecated The satellite fallback is withdrawn in its current form. From the cutoff date in the `Sunset` header, `filter.sat` is accepted and ignored and no credit is charged. Use `position()`.
-   */
-  async positionWithSatelliteInfo(
-    vesselId: string,
-    options?: Parameters<VesselsService["position"]>[1],
-  ): Promise<VesselPositionResult> {
-    const { data, headers } = await requestWithResponse<VesselPositionResponse>(
-      this.fetchFn,
-      this.baseUrl,
-      `/vessel/${encodeURIComponent(vesselId)}/position`,
-      {
-        "filter.idType": options?.filterIdType ?? "imo",
-        "filter.sat": options?.filterSat,
-        "filter.satLookbackMinutes": options?.filterSatLookbackMinutes,
-        "filter.satMaxAgeMinutes": options?.filterSatMaxAgeMinutes,
-      },
-    );
-    return { data, satellite: satelliteInfoFrom(headers) };
+    return request(this.fetchFn, this.baseUrl, `/vessel/${encodeURIComponent(vesselId)}/position`, {
+      "filter.idType": options?.filterIdType ?? "imo",
+    });
   }
 
   async casualties(

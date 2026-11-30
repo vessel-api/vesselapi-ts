@@ -182,34 +182,6 @@ export interface VesselPositionResponse {
   _meta?: ResolutionMeta;
 }
 
-/**
- * What a `filterSat` position request did, read from the response headers.
- * Every field but `creditCharged` is undefined when the API sent no value.
- *
- * @deprecated The satellite fallback is withdrawn in its current form. From the cutoff date in the `Sunset` header, `filter.sat` is accepted and ignored and no credit is charged.
- */
-export interface SatelliteInfo {
-  /** Where the returned position came from: `"satellite"` or `"terrestrial"`. */
-  dataSource: string;
-  /** True when this request deducted a satellite credit. */
-  creditCharged: boolean;
-  /** Satellite credit balance after this request. */
-  creditsRemaining?: number;
-  /** `"insufficient_credits"` when the balance was empty, so stored data was returned and nothing charged. */
-  status?: string;
-  /** Satellite lookback applied to this request, in minutes. */
-  lookbackMinutes?: number;
-  /** Stored-position age limit applied to this request, in minutes. */
-  maxAgeMinutes?: number;
-}
-
-/** Result of `vessels.positionWithSatelliteInfo()`. */
-export interface VesselPositionResult {
-  data: VesselPositionResponse;
-  /** Undefined unless the request set `filterSat`. */
-  satellite?: SatelliteInfo;
-}
-
 export interface VesselPositionsResponse {
   vesselPositions?: VesselPosition[];
   nextToken?: string;

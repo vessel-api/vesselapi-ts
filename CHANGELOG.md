@@ -3,6 +3,30 @@
 All notable changes to this package are documented here.
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-11-30
+
+The satellite fallback of the VesselAPI service was withdrawn on **30 November
+2026**. This release removes its client surface. The API still accepts
+`filter.sat`, `filter.satLookbackMinutes` and `filter.satMaxAgeMinutes` on the
+position endpoint, ignores them, and answers with a `Warning: 299` header and
+`X-Data-Source: terrestrial`. It no longer returns HTTP 402.
+
+### Removed (breaking)
+
+| Removed | Replacement |
+|---|---|
+| `filterSat`, `filterSatLookbackMinutes`, `filterSatMaxAgeMinutes` on `vessels.position()` | none; `vessels.position()` returns the latest stored position |
+| `vessels.positionWithSatelliteInfo()` | `vessels.position()` |
+| Types `SatelliteInfo` and `VesselPositionResult` | none |
+| `VesselPaymentRequiredError` and `VesselAPIError.isPaymentRequired` | none; a 402 is no longer returned, and any unexpected 402 now surfaces as a plain `VesselAPIError` |
+| `"insufficient_credits"` from `ErrorCode`, `"payment_required_error"` from `ErrorType` | none |
+
+TypeScript callers that still pass the removed options get a compile error.
+The bundled OpenAPI document no longer lists the satellite parameters, the
+`X-Satellite-*`, `Deprecation`, `Sunset` and `Link` headers, or the 402
+response, and documents the `Warning` and `X-Data-Source` headers the API sends
+when a request still carries one of the withdrawn parameters.
+
 ## [2.2.1] - 2026-11-01
 
 ### Deprecated
